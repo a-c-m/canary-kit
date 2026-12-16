@@ -1,10 +1,12 @@
 # canary-kit
 
-Plant fake secrets on your computer and get a phone alert when someone uses them.
+Plant fake secrets and get alerts if anyone tries to use them.
+
+If you get the alert, it's time to take action.
 
 ## The problem
 
-Malware, dodgy editor extensions and coding agents with shell access can look through your files for old passwords, cloud keys and `.env` files. You may never know they looked.
+Malware, dodgy editor extensions and coding agents with shell access can look through your files. If you have passwords, cloud keys and `.env` files around, they may read them and send the details to bad guys. You may never know they looked.
 
 ## The idea: canary tokens
 
@@ -74,13 +76,15 @@ The wizard writes sample config to the temporary directory.
 
 ### Day to day
 
-| Task | Command |
-|---|---|
-| Check your config and placed files | `npm run validate` and `npm run audit` |
+
+| Task                                                                    | Command                                   |
+| ----------------------------------------------------------------------- | ----------------------------------------- |
+| Check your config and placed files                                      | `npm run validate` and `npm run audit`    |
 | Redeploy after [changing decoys](docs/TUTORIAL.md#add-or-change-decoys) | `npm run decoys:setup -- --from redeploy` |
-| Stream Worker logs | `npm run decoys:setup -- --logs` |
-| Generate a household handover | `npm run handover` |
-| Remove decoy files on macOS or Linux | `scripts/place-unix.sh --remove` |
+| Stream Worker logs                                                      | `npm run decoys:setup -- --logs`          |
+| Generate a household handover                                           | `npm run handover`                        |
+| Remove decoy files on macOS or Linux                                    | `scripts/place-unix.sh --remove`          |
+
 
 ## Docs
 
