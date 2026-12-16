@@ -68,9 +68,10 @@ test('--from names', () => {
 import { describeNtfyAccount, ntfyTokenProblem, sanitizeNtfyToken } from '../../scripts/wizard-lib.ts';
 
 test('ntfy token: pasted markers, whitespace and "Bearer " are stripped; only tk_ tokens pass', () => {
-  const raw = '\u001b[200~Bearer tk_abcdefghijklmnopqrstuvwxy1234 \n\u001b[201~';
+  const expected = 'tk_' + 'abcdefghijklmnopqrstuvwxy1234';
+  const raw = `\u001b[200~Bearer ${expected} \n\u001b[201~`;
   const t = sanitizeNtfyToken(raw);
-  assert.equal(t, 'tk_abcdefghijklmnopqrstuvwxy1234');
+  assert.equal(t, expected);
   assert.equal(ntfyTokenProblem(t), null);
   assert.match(ntfyTokenProblem('mysecrettopicname')!, /starts with "tk_"/);
   assert.match(ntfyTokenProblem('tk_short')!, /do not look like/);
