@@ -64,7 +64,7 @@ The Worker uses the canarytokens URL only when ntfy (and Worker email, if enable
 ## Optional extras
 - **Fake cloud keys** (an `aws-keys` canarytoken) fire when someone *uses* them, and need no domain. Mint them on canarytokens.org with your email (and a webhook `https://ntfy.sh/<topic>?tpl=1&...`; see `skills/canary-setup/references/alert-sink.md`). This webhook is sent by canarytokens, anonymously, so it can be rate-limited and cannot carry your ntfy token; the email still arrives. The Claude skill does this interview for you.
 - **Email from the Worker** (off by default): enable Cloudflare Email Routing on your domain, verify your address, add `email_from` (an address on the domain) to `worker.json`, deploy with `npm run decoys:deploy -- --email`.
-- **Windows PC:** run the wizard on a Mac or Linux machine (or WSL) for the Worker, then place the decoys on Windows with `scripts\place-windows.ps1 -DryRun` first.
+- **Windows PC (experimental):** run the wizard on a Mac or Linux machine (or WSL) for the Worker, then place the decoys on Windows with `scripts\place-windows.ps1 -DryRun` first. Registry placement imports the entire artifact as Administrator, and file placement checks for an existing file before writing, leaving a race window. Use trusted artifacts and avoid registry placement on machines you rely on.
 - **Dropbox / iCloud:** place a decoy text file in the synced folder from one device; it appears everywhere. Give it its own entry in `worker.json`.
 - **Handover page** for others in the household: `npm run handover` writes `household/HANDOVER.md` (no secrets).
 

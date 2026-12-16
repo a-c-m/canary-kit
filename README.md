@@ -41,7 +41,7 @@ flowchart TD
 
 ## Quick start
 
-- Use a computer you own or administer, running macOS or Linux with Bash and `jq` (`brew install jq` or `sudo apt install jq`). See the [tutorial](docs/TUTORIAL.md#optional-extras) for Windows.
+- Use a computer you own or administer, running macOS or Linux with Bash and `jq` (`brew install jq` or `sudo apt install jq`). Windows placement is experimental. See the [tutorial](docs/TUTORIAL.md#optional-extras) for the Administrator registry-import and file-placement risks.
 - Install Node.js 22.18 or later with npm and npx. The kit has no dependencies to install. Deployment downloads Wrangler via npx.
 - Have a Cloudflare account, its account ID and an unused subdomain on a domain in that account. The free Cloudflare plan is fine.
 - Install the ntfy app on your phone. For authenticated publishing, create an [ntfy access token](docs/TUTORIAL.md#why-an-ntfy-account-token). Have an email address ready for the optional backup token.
@@ -98,3 +98,7 @@ The wizard writes sample config to the temporary directory.
 ## Licence
 
 [MIT](LICENSE).
+
+## AI disclosure
+
+AI coding assistants helped write the code and documentation under human direction and review.

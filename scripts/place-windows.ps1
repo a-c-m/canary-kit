@@ -1,5 +1,7 @@
 <#
 .SYNOPSIS
+  Experimental: registry placement imports the whole artifact as Administrator.
+  File placement checks before writing, leaving a race window.
   Place (or remove) canary decoy files for THIS Windows machine.
   Reads household\tokens.json. Idempotent; never overwrites or deletes a file that is not our decoy.
   Host names match case-insensitively against $env:COMPUTERNAME (or -HostName).
