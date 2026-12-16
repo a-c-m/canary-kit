@@ -12,10 +12,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { args, householdDir, loadHousehold, repoRoot, today } from './lib.ts';
-import { PLACEHOLDER_ZONE, apiTokensUrl, buildTemplate, describeNtfyAccount, describeVerify, fromSteps, isAccountId, ntfyTokenProblem, sanitizeNtfyToken, sanitizeToken, tokenName, tokenProblem, tokenUrl, tomorrow, workersHomeUrl } from './wizard-lib.ts';
+import { deployPermissions, preflight, wranglerPackage } from './cloudflare.ts';
+import { PLACEHOLDER_ZONE, ntfyOrigin, apiTokensUrl, buildTemplate, describeNtfyAccount, describeVerify, fromSteps, isAccountId, ntfyTokenProblem, sanitizeNtfyToken, sanitizeToken, tokenName, tokenProblem, tokenUrl, tomorrow, workersHomeUrl } from './wizard-lib.ts';
 import type { WorkerConfig } from './worker-config.ts';
 
 const usage = 'Usage: npm run decoys:setup -- [--dry-run] [--from place|redeploy|token|selftest|cleanup] [--logs] [--dir HOUSEHOLD_DIR] [--config FILE]';
@@ -75,16 +76,8 @@ async function verifyToken(token: string, account: string) {
   const da = describeVerify(a.status, a.body);
   return da.ok ? da : du;
 }
-/** Can the token reach this account's Workers (the permission the deploy needs)? Read-only, changes nothing. */
-async function probeScripts(token: string, account: string): Promise<{ ok: boolean; message: string }> {
-  const r = await cf(`/accounts/${account}/workers/scripts`, token);
-  if (r.status === 200) return { ok: true, message: 'Workers access OK for this account.' };
-  const e = (r.body as { errors?: { message?: string; code?: number }[] } | null)?.errors?.[0];
-  return { ok: false, message: `The token is valid but cannot list Workers on this account (HTTP ${r.status}${e ? `, ${e.message} [code ${e.code}]` : ''}). Wrong account ID, or it lacks Account > Workers Scripts > Edit.` };
-}
-
 /** Hidden paste -> clean -> verify with Cloudflare -> probe Workers access. Loops until the token is usable. */
-async function acquireToken(): Promise<string> {
+async function acquireToken(checkDeploy = true): Promise<string> {
   let token = '';
   for (;;) {
     token = sanitizeToken(await hidden('  Paste the token (hidden), then Enter: '));
@@ -92,26 +85,30 @@ async function acquireToken(): Promise<string> {
     if (bad) { console.log(`  That is not a usable token: ${bad}. Try again (Ctrl-C to stop).`); continue; }
     console.log(`  Got ${token.length} characters. Checking with Cloudflare...`);
     const v = await verifyToken(token, accountId);
-    console.log(`  ${v.message}`);
-    if (!v.ok) { console.log('  Paste a new token, or Ctrl-C to stop.'); continue; }
-    const p = await probeScripts(token, accountId);
-    console.log(`  ${p.message}`);
-    if (!p.ok) { console.log('  Fix the token (see the pre-filled link in step 2: only Account > Workers Scripts > Edit is needed), then paste again.'); continue; }
+    if (!v.ok) { console.log('  Cloudflare could not verify the token. Check its scope and expiry, then paste again.'); continue; }
+    if (checkDeploy) {
+      try { await preflight(token, accountId, cfg, cfg.worker_name ?? 'edge-gateway'); }
+      catch (e) { console.log(`  ${(e as Error).message}`); continue; }
+      console.log('  Account, zone, Routes and DNS read checks passed. Wrangler checks write access when deploying.');
+    }
     return token;
   }
 }
 
 /** Hidden paste of the ntfy access token -> clean -> check with ntfy. Blank = anonymous. Returns '' or the token. */
 async function acquireNtfyToken(): Promise<string> {
-  const server = (loadHousehold(dir)?.alerts?.ntfy_server || 'https://ntfy.sh').replace(/\/$/, '');
-  console.log('  ntfy access token (ntfy web app > Account > Access tokens; it starts with tk_). Press Enter with nothing pasted to send alerts anonymously.');
+  let server: string;
+  try { server = ntfyOrigin(loadHousehold(dir)?.alerts?.ntfy_server || 'https://ntfy.sh'); }
+  catch { return fail('Set alerts.ntfy_server to a verified HTTPS URL without credentials, a query or a fragment.'); }
+  console.log(`  Verify this ntfy server before pasting a token: ${server}`);
+  console.log('  ntfy access token (ntfy web app > Account > Access tokens; it starts with tk_). Press Enter to omit it from this upload.');
   for (;;) {
     const t = sanitizeNtfyToken(await hidden('  Paste the ntfy token (hidden), or just Enter to skip: '));
-    if (!t) { console.log('  Skipped: alerts will be anonymous (ntfy.sh may rate-limit them; see docs/TROUBLESHOOTING.md).'); return ''; }
+    if (!t) { console.log('  Skipped: an existing ntfy secret is retained. A fresh Worker publishes anonymously (ntfy.sh may rate-limit it).'); return ''; }
     const bad = ntfyTokenProblem(t);
     if (bad) { console.log(`  That is not a usable ntfy token: ${bad}. Try again, or Enter to skip.`); continue; }
     let status = 0, body: unknown = null;
-    try { const r = await fetch(`${server}/v1/account`, { headers: { Authorization: `Bearer ${t}` } }); status = r.status; body = await r.json().catch(() => null); } catch { /* offline: describeNtfyAccount copes */ }
+    try { const r = await fetch(`${server}/v1/account`, { headers: { Authorization: `Bearer ${t}` }, redirect: 'error', signal: AbortSignal.timeout(5000) }); status = r.status; body = await r.json().catch(() => null); } catch { /* offline: describeNtfyAccount copes */ }
     const v = describeNtfyAccount(status, body);
     console.log(`  ${v.message}`);
     if (!v.ok) continue;
@@ -125,10 +122,10 @@ function open(url: string) {
   if (o) spawnSync(o[0], [url], { stdio: 'ignore' });
   console.log(`  Page: ${url}${o ? '' : '   (could not open a browser; open this yourself)'}`);
 }
-function copy(text: string, what: string) {
+function copy(text: string, what: string, secret = false) {
   const c = tool([['pbcopy'], ['wl-copy'], ['xclip', '-selection', 'clipboard']]);
   const ok = c && spawnSync(c[0], c.slice(1), { input: text }).status === 0;
-  console.log(`  ${what}: ${text}${ok ? '   (copied to the clipboard)' : ''}`);
+  console.log(ok && secret ? `  ${what} copied to the clipboard.` : `  ${what}: ${text}${ok ? '   (copied to the clipboard)' : ''}`);
 }
 const enter = (msg = 'Press Enter when done') => line(`\n  [${msg}] `);
 
@@ -160,7 +157,7 @@ if (!existsSync(cfgPath)) {
     console.log('  Backup alert (optional but recommended): a second, independent route if ntfy is ever down.');
     console.log('  On canarytokens.org choose "Web bug / URL", enter your email and any memo, create it, and paste the token URL here.');
     open('https://canarytokens.org/nest/');
-    fallbackUrl = await line('  Backup token URL (https://..., or just Enter to skip): ');
+    fallbackUrl = await hidden('  Paste the backup token URL (hidden), or press Enter to skip: ');
     if (fallbackUrl && !/^https:\/\/\S+$/.test(fallbackUrl)) { console.log('  Not a https:// URL: skipped (add "fallback_url" to household/worker.json later).'); fallbackUrl = ''; }
   } else console.log(`  [dry-run] would ask for your domain and email; using ${zone} and ${email} for the template.`);
   const t = buildTemplate({ zone, device: hostname().split('.')[0].toLowerCase(), os, email, fallbackUrl: fallbackUrl || undefined });
@@ -194,11 +191,24 @@ if (opt.logs) {
   console.log('\nLive Worker logs. Create a token as in step 3 (Account > Workers Scripts > Edit is enough) if you have none.');
   if (dry) { console.log('  [dry-run] would ask for the token (hidden), verify it, then run: wrangler tail ' + (cfg.worker_name ?? 'edge-gateway') + ' --format pretty'); process.exit(0); }
   if (!accountId) fail('no account_id in worker.json; run the normal setup once first');
-  open(tokenUrl(accountId, name)); const tok = await acquireToken();
+  open(tokenUrl(accountId, name)); const tok = await acquireToken(false);
   console.log(`\nStreaming logs for "${cfg.worker_name ?? 'edge-gateway'}". Now open a decoy URL on your phone (mobile data). "alert ... delivered" or "ALERT FAILED" shows what happened. Ctrl-C to stop.\n`);
-  const t = spawnSync('npx', ['--yes', 'wrangler', 'tail', cfg.worker_name ?? 'edge-gateway', '--format', 'pretty'], { cwd: repoRoot, stdio: 'inherit', env: { ...process.env, CLOUDFLARE_API_TOKEN: tok, CLOUDFLARE_ACCOUNT_ID: accountId } });
+  const child = spawn('npx', ['--yes', wranglerPackage, 'tail', cfg.worker_name ?? 'edge-gateway', '--format', 'pretty'], {
+    cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'],
+    env: { ...process.env, CLOUDFLARE_API_TOKEN: tok, CLOUDFLARE_ACCOUNT_ID: accountId, WRANGLER_SEND_METRICS: 'false' },
+  });
+  const lines = createInterface({ input: child.stdout });
+  lines.on('line', (value) => {
+    // Wrangler prints incoming request URLs. Only show our Worker delivery messages.
+    if (/^\s*\((?:log|error)\) (?:alert [\w-]+ (?:delivered|NOT DELIVERED)|ALERT FAILED \()/.test(value)) console.log(value);
+  });
+  const status = await new Promise<number>(done => {
+    child.once('error', () => done(1));
+    child.once('close', code => done(code ?? 1));
+  });
+  if (status) console.error('Could not stream Worker logs. Check Workers Scripts permissions and the Worker name.');
   console.log(`\nDelete the token when you are done: ${apiTokensUrl}`);
-  process.exit(t.status ?? 0);
+  process.exit(status);
 }
 
 // 1
@@ -208,27 +218,27 @@ const v = node('validate.ts');
 if (v.status !== 0) fail('Fix the errors above, then run this again. Nothing was deployed.');
 const hh = loadHousehold(dir);
 console.log('  Phone alerts: install the free ntfy app and subscribe to your private topic.');
-if (dry) console.log('  [dry-run] the topic is shown (and copied) in a real run.');
-else { copy(hh?.alerts?.ntfy_topic ?? '', 'Your ntfy topic (keep it secret)'); await enter('Press Enter once you are subscribed in the ntfy app'); }
+if (dry) console.log('  [dry-run] the topic is copied in a real run.');
+else { copy(hh?.alerts?.ntfy_topic ?? '', 'Your ntfy topic (keep it secret)', true); await enter('Press Enter once you are subscribed in the ntfy app'); }
 }
 // 2
 if (start <= 2) {
 head(2);
-if (spawnSync('which', ['jq'], { stdio: 'ignore' }).status !== 0) fail('jq is needed to place files: brew install jq (or sudo apt install jq), then run: npm run decoys:setup -- --from place');
 console.log('  Preview of what will be written (an existing file is never overwritten):');
-const dryRun = spawnSync('bash', [join(repoRoot, 'scripts', 'place-unix.sh'), '--dry-run', '--dir', dir], { stdio: 'inherit' });
+const dryRun = node('place-unix.ts', ['--dry-run']);
 if (dryRun.status !== 0) fail('The placement preview failed (see above).');
 if (!dry) {
   await enter('Press Enter to place these files for real (Ctrl-C to skip)');
-  if (spawnSync('bash', [join(repoRoot, 'scripts', 'place-unix.sh'), '--dir', dir], { stdio: 'inherit' }).status !== 0) fail('Placing failed (see above).');
+  if (node('place-unix.ts').status !== 0) fail('Placing failed (see above).');
 }
 }
 // 3
 if (start <= 3) {
 head(3);
 const turl = tokenUrl(accountId || undefined, name);
-console.log('  The page opens pre-filled: Account > Workers Scripts > Edit, this account only, name below.');
-console.log(`  Check the summary lists exactly that one permission. Set the expiry (TTL end date) to tomorrow: ${tomorrow()}.`);
+console.log('  The page pre-fills Workers Scripts Edit. Add the zone permissions before creating the token.');
+console.log(`  Scope the token to this account and ${cfg.zone}: ${deployPermissions}.`);
+console.log(`  Set the expiry (TTL end date) to tomorrow: ${tomorrow()}.`);
 console.log('  Click Continue to summary > Create Token, then copy the token (shown once).');
 if (dry) console.log(`  Page: ${turl}\n  Token name: ${name}`); else { copy(name, 'Token name'); open(turl); await enter('Press Enter once the token is copied'); }
 }
@@ -243,7 +253,7 @@ else {
   const ntfyToken = await acquireNtfyToken();
   console.log('  Deploying...\n');
   const r = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'deploy-worker.ts'), '--dir', dir, '--config', cfgPath], {
-    stdio: 'inherit', cwd: repoRoot, env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: accountId, ...(ntfyToken ? { NTFY_TOKEN: ntfyToken } : {}) },
+    stdio: 'inherit', cwd: repoRoot, env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: accountId, NTFY_TOKEN: ntfyToken },
   });
   token = '';
   if (r.status !== 0) { console.log(`\nDeploy did not succeed. Fix the error above (docs/TROUBLESHOOTING.md), then delete the token (${apiTokensUrl}) and run this again.`); process.exit(r.status ?? 1); }
@@ -252,13 +262,13 @@ else {
 // 5
 if (start <= 5) {
 head(5);
-console.log('  The deploy already checked that each decoy host answers with a bland 404 (a non-decoy path: no alert).');
+console.log('  Confirm that the site is ready using the deploy output.');
 console.log('  Open each decoy URL ONCE on your phone using MOBILE DATA, not your home wifi (a home resolver may still remember "no such host").');
 console.log('  Each should show a plain sign-in page and buzz your phone within seconds, naming that decoy. Any other path stays a silent 404.');
 for (const d of cfg.decoys) {
   const decoyUrl = `https://${d.host}${d.path}`;
   console.log(`\n  ${d.id} (${d.file})`);
-  if (dry) console.log(`  URL: ${decoyUrl}`); else { copy(decoyUrl, 'Self-test URL'); await enter(`Press Enter after ${d.id} buzzed (or to go on)`); }
+  if (dry) console.log('  [dry-run] would copy the self-test link.'); else { copy(decoyUrl, 'Self-test URL', true); await enter(`Press Enter after ${d.id} buzzed (or to go on)`); }
 }
 console.log('\n  No buzz? Run: npm run decoys:setup -- --logs   and open the URL again (docs/TROUBLESHOOTING.md).');
 }

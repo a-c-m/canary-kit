@@ -83,6 +83,7 @@ export async function sendAlerts(env: Env, hit: Hit, doFetch: typeof fetch = fet
   let ok = false, primary = false;
   if (env.NTFY_URL) {
     try {
+      if (new URL(env.NTFY_URL).protocol !== 'https:') throw new Error('ntfy requires HTTPS');
       const r = ntfyRequest(env.NTFY_URL, hit, env.NTFY_TOKEN);
       const res = await doFetch(r.url, { ...r.init, signal: alertTimeout() });
       if (res.ok) { ok = primary = true; result.ntfy = env.NTFY_TOKEN?.trim() ? 'ok (authenticated)' : 'ok'; }
@@ -107,6 +108,7 @@ export async function sendAlerts(env: Env, hit: Hit, doFetch: typeof fetch = fet
         redirect: 'manual', signal: alertTimeout(),
         headers: { 'X-Forwarded-For': hit.ip, 'User-Agent': fallbackAgent(hit) },
       });
+      // Canarytokens Web Bug returns 200. Its fast redirect token returns 302.
       if (res.status === 200 || res.status === 302) { ok = true; result.fallback = `ok (HTTP ${res.status})`; } else { result.fallback = `HTTP ${res.status}`; console.error(`ALERT FAILED (fallback): HTTP ${res.status}`); }
     } catch { result.fallback = 'error'; console.error('ALERT FAILED (fallback): request error'); }
   }

@@ -26,13 +26,13 @@ See the prerequisites in the README. Also pick a **spare subdomain** (the wizard
 **Choose your own file locations.** The wizard starts with three sample locations (`~/Documents/Finance/bank-and-tax-logins.txt`, `~/Downloads/prod-db-dump-2023/.env`, `~/Documents/crypto/wallet-seed-backup.txt`). They are public in this kit, so don't keep them: press Ctrl-C after the first run, change each `file` in `household/worker.json` and the matching `path` and memo in `household/tokens.json` to somewhere that fits your own computer, then run `npm run decoys:setup` again. `npm run validate` checks the two files agree. The same goes for every example path in these docs.
 
 1. **Check the config.** Runs `npm run validate`. Then it copies your private ntfy topic to the clipboard: in the ntfy app, **Subscribe to topic** and paste it. Anyone who knows the topic can read your alerts; keep it secret.
-2. **Place the decoys** on this computer with `scripts/place-unix.sh`: a preview first, then for real on Enter. An existing file is never overwritten; re-running is safe. Other computers: put this kit on them and run `scripts/place-unix.sh` (or `place-windows.ps1`) with the same `household/` folder, or copy the decoy text from `household/artifacts/` by hand.
-3. **Create a short-lived Cloudflare token.** A pre-filled page opens (Account > Workers Scripts > Edit, your account only). Set the expiry to tomorrow, check the summary lists exactly that one permission, create it and copy it. Unlike `wrangler login`, this token can do almost nothing and expires on its own.
-4. **Paste the tokens and deploy.** Hidden prompts: the Cloudflare token, then your ntfy token. Each is cleaned (terminal paste markers, spaces and line breaks are removed), then verified with the service before anything is deployed. They live in memory only; the ntfy token is stored as the Worker secret `NTFY_TOKEN`. The deploy creates the Worker and its Custom Domain (Cloudflare creates the DNS record and certificate), then checks the live host answers with a bland 404 without alerting.
+2. **Place the decoys** on this computer with `scripts/place-unix.sh`: a preview first, then for real on Enter. Unix placement creates files exclusively with mode 0600. Keep artifacts under `household/artifacts/` and destinations under your home directory. An existing file is left alone. Other computers: put this kit on them and run `scripts/place-unix.sh` (or `place-windows.ps1`) with the same `household/` folder, or copy the decoy text from `household/artifacts/` by hand.
+3. **Create a short-lived Cloudflare token.** The page pre-fills **Account > Workers Scripts > Edit** for your account. Add **Zone > Workers Routes > Edit** and **Zone > DNS > Read**, scoped to your decoy zone only. Routes Edit covers Custom Domain deployment. DNS Read lets the wizard look up the zone and check for DNS collisions. Set expiry to tomorrow, review the scopes, then create and copy the token. [Workers permissions](https://developers.cloudflare.com/workers/authorization/workers/) · [List Zones](https://developers.cloudflare.com/api/zones/methods/list/) · [List DNS Records](https://developers.cloudflare.com/api/dns/records/methods/list/)
+4. **Paste the tokens and deploy.** Paste the Cloudflare token and the optional ntfy token at hidden prompts. Use an HTTPS ntfy server and verify the server shown before pasting. The wizard probes account and zone reads before upload. It stops at an existing Worker, DNS record or Custom Domain that it cannot verify belongs to this setup. Review the named resources in the dashboard before explicitly confirming any replacement. Wrangler uploads the configuration and secrets together and checks the public hostname without opening a decoy link.
 5. **Self-test.** The wizard copies each decoy URL in turn. Open it **once on your phone, on mobile data**. You should see a sign-in page and the phone should buzz within seconds, naming that decoy. Then try `https://vault.example.com/` and `/robots.txt`: a 404, no alert. Repeat hits from the same IP and path are usually suppressed for ten minutes after delivery. Default deduplication is local to a Cloudflare data centre and simultaneous requests can race.
 6. **Delete the Cloudflare token** (My Profile > API Tokens). It would expire anyway; delete it.
 
-Ctrl-C is always safe. If it stops after you created a token, it reminds you to delete it.
+If you interrupt after creating a token, delete it. If deployment had already started, check the Worker and Custom Domain in Cloudflare before retrying.
 
 ### Resuming
 | Command | When |
@@ -40,7 +40,7 @@ Ctrl-C is always safe. If it stops after you created a token, it reminds you to 
 | `-- --from token` | You already have a valid Cloudflare token (for example the deploy failed after you pasted it): skip to the paste step. |
 | `-- --from redeploy` | You changed `worker.json` (new decoy, new path) or the token is gone: makes a **fresh** token, then deploys. |
 | `-- --from place` / `selftest` / `cleanup` | Start at that step. |
-| `-- --logs` | Stream the Worker's live logs (needs a token): see `alert ... delivered` or `ALERT FAILED`. |
+| `-- --logs` | Stream the Worker's delivery messages (needs a token): see `alert ... delivered` or `ALERT FAILED`. |
 
 ### Why an ntfy account token
 The free public server `ntfy.sh` limits anonymous publishers **per IP address**, and Cloudflare Workers share their outgoing IPs with many other Workers. Strangers can use up the anonymous quota and your alert is refused (HTTP 429). So the Worker authenticates:
@@ -49,9 +49,9 @@ The free public server `ntfy.sh` limits anonymous publishers **per IP address**,
 2. **Account > Access tokens > Create access token**, copy it (starts with `tk_`).
 3. Paste it at the wizard's second hidden prompt.
 
-Free-tier caveat: ntfy counts a logged-in publisher per account only when the account has a **tier**, and new free accounts may have none, in which case limits can still be counted per IP. The wizard asks ntfy and tells you what it found. If you do see HTTP 429 even with a token, rely on the canarytokens backup, a paid ntfy plan, or self-hosted ntfy. A token works on any topic; reserving the topic (a paid feature) additionally stops others publishing to it.
+Free-tier caveat: ntfy counts a logged-in publisher per account only when the account has a **tier**, and new free accounts may have none, in which case limits can still be counted per IP. The wizard asks ntfy and tells you what it found. An authenticated publish refuses redirects. If you do see HTTP 429 even with a token, rely on the canarytokens backup, a paid ntfy plan, or self-hosted ntfy. A token works on any topic; reserving the topic (a paid feature) additionally stops others publishing to it.
 
-Pressing Enter at that prompt skips the token and alerts anonymously.
+Press Enter to omit a token from this upload. Wrangler preserves an existing ntfy secret. A fresh Worker publishes anonymously when the token is omitted.
 
 ## Add or change decoys
 Edit `household/worker.json`: one entry per decoy with the same `host` and a different random `path`. Get random segments with `node scripts/names.ts`. Each entry's `id`, `device` and `file` must match a `web` token in `household/tokens.json` (its `alias` is the full URL, its `path` the file). Then `npm run validate` and `npm run decoys:setup -- --from redeploy`, and put the new URL into the decoy file (`household/artifacts/<id>.txt`) and `scripts/place-unix.sh`.
@@ -63,7 +63,7 @@ The Worker uses the canarytokens URL only when ntfy (and Worker email, if enable
 
 ## Optional extras
 - **Fake cloud keys** (an `aws-keys` canarytoken) fire when someone *uses* them, and need no domain. Mint them on canarytokens.org with your email (and a webhook `https://ntfy.sh/<topic>?tpl=1&...`; see `skills/canary-setup/references/alert-sink.md`). This webhook is sent by canarytokens, anonymously, so it can be rate-limited and cannot carry your ntfy token; the email still arrives. The Claude skill does this interview for you.
-- **Email from the Worker** (off by default): enable Cloudflare Email Routing on your domain, verify your address, add `email_from` (an address on the domain) to `worker.json`, deploy with `npm run decoys:deploy -- --email`.
+- **Email from the Worker** (off by default): enable Cloudflare Email Routing on your domain, verify your address, add `email_from` (an address on the domain) to `worker.json`, supply a scoped `CLOUDFLARE_API_TOKEN` in the process environment, then deploy with `npm run decoys:deploy -- --email`. Supply `NTFY_TOKEN` in the process environment if setting it for the first time.
 - **Windows PC (experimental):** run the wizard on a Mac or Linux machine (or WSL) for the Worker, then place the decoys on Windows with `scripts\place-windows.ps1 -DryRun` first. Registry placement imports the entire artifact as Administrator, and file placement checks for an existing file before writing, leaving a race window. Use trusted artifacts and avoid registry placement on machines you rely on.
 - **Dropbox / iCloud:** place a decoy text file in the synced folder from one device; it appears everywhere. Give it its own entry in `worker.json`.
 - **Handover page** for others in the household: `npm run handover` writes `household/HANDOVER.md` (no secrets).

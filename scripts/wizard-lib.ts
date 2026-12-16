@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 // Pure helpers for the decoys:setup wizard (URL building, labels). No I/O, so they are unit-tested.
 
 const DASH = 'https://dash.cloudflare.com';
@@ -119,10 +120,20 @@ devices:
 profile: basic
 consent: true                           # you own or administer these devices
 `;
-  const worker = { zone: o.zone, worker_name: 'edge-gateway', dedupe_seconds: 600, decoys: decoys.map(({ text: _t, ...d }) => d) };
+  const deployment_id = randomBytes(16).toString('hex');
+  const worker = { zone: o.zone, worker_name: `edge-gateway-${deployment_id.slice(0, 12)}`, deployment_id, dedupe_seconds: 600, decoys: decoys.map(({ text: _t, ...d }) => d) };
   const tokens = { version: 1, tokens: decoys.map(d => ({
     id: d.id, host: o.device, os: o.os, type: 'web', path: d.file, artifact: `artifacts/${d.id}.txt`,
     alias: `https://${d.host}${d.path}`, memo: `HOST=${o.device} | PATH=${d.file} | TYPE=web | ID=${d.id}`, status: 'minted',
   })) };
   return { household, worker, tokens, artifacts: decoys.map(d => ({ name: `${d.id}.txt`, text: d.text })) };
+}
+
+/** A publish endpoint must use HTTPS and must not contain credentials, a query or a fragment. */
+export function ntfyOrigin(server: string): string {
+  const url = new URL(server);
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+    throw new Error('The ntfy server must be an HTTPS URL without credentials, a query or a fragment.');
+  }
+  return url.href.replace(/\/+$/, '');
 }

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-First look: `npm run validate`, then `npm run decoys:setup -- --logs`, open the decoy URL on your phone, and read the line that says `alert <id> delivered` or `NOT DELIVERED`. (Without a token you can read the same log in the Cloudflare dashboard: Workers & Pages > your Worker > Logs.)
+First look: `npm run validate`, then `npm run decoys:setup -- --logs`, open the decoy URL on your phone, and read the line that says `alert <id> delivered` or `NOT DELIVERED`. Stored invocation logs are disabled by default. Use the live stream for delivery messages.
 
 ## I opened a decoy URL and nothing buzzed
 | The log shows | Meaning and fix |
@@ -19,8 +19,8 @@ First look: `npm run validate`, then `npm run decoys:setup -- --logs`, open the 
 
 ## Deploy problems
 - **Token rejected ("not valid", `code 1000`):** the paste was wrong, expired or already deleted. The wizard cleans pasted text and tells you which. Create a fresh token (`--from redeploy`).
-- **"cannot list Workers" / permission error:** the token needs **Account > Workers Scripts > Edit** on the right account, and the account ID in `household/worker.json` must be the same account. Fix the token, or the ID, and paste again.
-- **Wrangler asks to replace a DNS record for the decoy host:** the subdomain already has a record. Use a different, unused subdomain (change `host` in `worker.json`), or say yes only if the record is truly unused.
+- **Cloudflare permission error:** check **Account > Workers Scripts > Edit** for the configured account, and **Zone > Workers Routes > Edit** and **Zone > DNS > Read** for the decoy zone.
+- **Worker, Custom Domain or DNS collision:** verify the named resource in Cloudflare. For a new setup, pick an unused name or hostname. For an existing kit deployment, keep the current names and paths for the first upgrade. Confirm replacement only after you have established ownership and intend to change the resource.
 - **`npx` or wrangler cannot download:** Node must be 22.18 or newer and the machine online.
 - **"host is not inside zone":** `host` must end with your `zone`.
 

@@ -43,7 +43,7 @@ flowchart TD
 
 ## Quick start
 
-- Use a computer you own or administer, running macOS or Linux with Bash and `jq` (`brew install jq` or `sudo apt install jq`). Windows placement is experimental. See the [tutorial](docs/TUTORIAL.md#optional-extras) for the Administrator registry-import and file-placement risks.
+- Use a computer you own or administer, running macOS or Linux with Bash. Windows placement is experimental. See the [tutorial](docs/TUTORIAL.md#optional-extras) for the Administrator registry-import and file-placement risks.
 - Install Node.js 22.18 or later with npm and npx. The kit has no dependencies to install. Deployment downloads Wrangler via npx.
 - Have a Cloudflare account, its account ID and an unused subdomain on a domain in that account. The free Cloudflare plan is fine.
 - Install the ntfy app on your phone. For authenticated publishing, create an [ntfy access token](docs/TUTORIAL.md#why-an-ntfy-account-token). Have an email address ready for the optional backup token.
@@ -58,7 +58,7 @@ On first run, the wizard asks for your domain and email and writes three sample 
 
 1. Check the config and subscribe to your private ntfy topic.
 2. Review the placement preview and confirm.
-3. Create an account-scoped Cloudflare token with an expiry of tomorrow. Cloudflare documents [zone-level Workers Routes Write permission](https://developers.cloudflare.com/workers/authorization/workers/) for attaching a Custom Domain. If Wrangler reports a permissions error, check that permission for your zone as well as Workers Scripts Edit on your account.
+3. Create a [short-lived Cloudflare token](docs/TUTORIAL.md#the-wizard-step-by-step) with Workers Scripts Edit for your account, and Workers Routes Edit and DNS Read for your zone.
 4. Paste the Cloudflare and optional ntfy tokens at the hidden prompts to deploy.
 5. Open each decoy link once on your phone using mobile data and confirm that each alert arrives.
 6. Delete the Cloudflare token.

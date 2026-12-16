@@ -1,4 +1,4 @@
-// Template for local testing only (`npx wrangler dev`). Real deploys use scripts/deploy-worker.ts,
+// Template for local testing only (`npx --yes wrangler@4.102.0 dev`). Real deploys use scripts/deploy-worker.ts,
 // which generates a private config from household/worker.json. Nothing real belongs in this file.
 {
   "name": "edge-gateway",
