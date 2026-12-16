@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
@@ -47,4 +47,17 @@ export function targetPath(input: string, createParents = false, homeDirectory =
     }
   }
   return resolve(parent, filename);
+}
+
+export function sameFile(a: ReturnType<typeof lstatSync>, b: ReturnType<typeof lstatSync> | undefined) {
+  return b?.isFile() && a.ino === b.ino && a.dev === b.dev;
+}
+
+export function writeDecoy(path: string, contents: Buffer): void {
+  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  try { writeFileSync(fd, contents); }
+  catch (err) {
+    if (sameFile(fstatSync(fd), lstatSync(path, { throwIfNoEntry: false }))) unlinkSync(path);
+    throw err;
+  } finally { closeSync(fd); }
 }

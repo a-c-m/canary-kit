@@ -1,8 +1,8 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rmdirSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, relative, sep } from 'node:path';
 import { args, hostKey, householdDir, loadRegistry, osKinds, thisHost } from './lib.ts';
-import { artifactPath, inside, targetPath } from './placement-paths.ts';
+import { artifactPath, inside, sameFile, targetPath, writeDecoy } from './placement-paths.ts';
 
 const opt = args({ 'dry-run': 'bool', remove: 'bool', host: 'value', dir: 'value', id: 'value' },
   'Usage: scripts/place-unix.sh [--dry-run] [--remove] [--host NAME] [--dir DIR] [--id ID]');
@@ -22,10 +22,6 @@ function readRegular(file: string): Buffer {
     if (!fstatSync(fd).isFile()) throw new Error('Expected a regular file.');
     return readFileSync(fd);
   } finally { closeSync(fd); }
-}
-
-function sameFile(a: ReturnType<typeof lstatSync>, b: ReturnType<typeof lstatSync> | undefined) {
-  return b?.isFile() && a.ino === b.ino && a.dev === b.dev;
 }
 
 let placed = 0, ok = 0, skipped = 0, removed = 0, errors = 0;
@@ -66,12 +62,7 @@ for (const token of tokens) {
     if (opt['dry-run']) console.log(`WOULD PLACE ${id} -> ${target}`);
     else {
       if (targetPath(path, true) !== target) throw new Error('Target parent changed before placement.');
-      const fd = openSync(target, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-      try { writeFileSync(fd, contents); }
-      catch (err) {
-        if (sameFile(fstatSync(fd), lstatSync(target, { throwIfNoEntry: false }))) unlinkSync(target);
-        throw err;
-      } finally { closeSync(fd); }
+      writeDecoy(target, contents);
       console.log(`PLACED  ${id} -> ${target}`);
     }
     placed++;
