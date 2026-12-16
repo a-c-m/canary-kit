@@ -183,10 +183,14 @@ test('an old, guessable path is a bland 404 and never alerts once the decoy path
     assert.equal(await res.text(), notFoundBody);
   }
   assert.equal(waits.length, 0, 'no alert was started');
-  const ok = await worker.fetch(new Request(`https://${decoy.host}${hardened.path}`, { method: 'HEAD' }), { ...env, NTFY_URL: 'https://ntfy.invalid/x' }, ctx);
-  assert.equal(ok.status, 200);
-  assert.equal(waits.length, 1, 'the random path does alert');
-  await Promise.allSettled(waits);
+  const h = harness();
+  try {
+    const ok = await worker.fetch(new Request(`https://${decoy.host}${hardened.path}`, { method: 'HEAD' }), { ...env, NTFY_URL: 'https://notify.example.com/topic' }, ctx);
+    assert.equal(ok.status, 200);
+    assert.equal(waits.length, 1, 'the random path does alert');
+    await Promise.allSettled(waits);
+    assert.equal(h.sent.length, 1);
+  } finally { h.restore(); }
 });
 
 // ---- one host, several random paths; true positives only; authenticated ntfy ----
@@ -234,6 +238,7 @@ test('only the exact random paths alert: no guessable path, prefix, probe or met
       '/replica', '/replica/admin', '/backup', '/backup/console', '/backup/z1x3c5v7b9n2m4',
       '/webmail', '/webmail/login', '/webmail/s/h5j8k2l6p3m9d',
       '/NAS/k7m2qd9x4t1vbn/login', '/nas/K7M2QD9X4T1VBN/login', '//nas/k7m2qd9x4t1vbn/login', '/nas//k7m2qd9x4t1vbn/login', '/nas/k7m2qd9x4t1vbn/login%20', '/nas/k7m2qd9x4t1vbn%2Flogin',
+      '/nas/k7m2qd9x4t1vbn/login/', '/nas/k7m2qd9x4t1vbn/login?probe=1',
     ];
     for (const p of silent) for (const method of ['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'DELETE', 'PROPFIND']) {
       const r = await worker.fetch(get(p, { method }), env, h.ctx);
