@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "canary-kit token registry",
+  "type": "object",
+  "required": [
+    "version",
+    "tokens"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "tokens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "host",
+          "os",
+          "type",
+          "path",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Short unique id, e.g. mac1-001"
+          },
+          "host": {
+            "type": "string",
+            "description": "Device hostname as the OS reports it (Mac/Pi: hostname -s, Windows: $env:COMPUTERNAME). Matched case-insensitively. For cloud decoys use the device that places the file and set 'cloud'."
+          },
+          "os": {
+            "enum": [
+              "mac",
+              "windows",
+              "pi",
+              "linux"
+            ],
+            "description": "mac is placed by place-unix.sh on macOS; pi and linux by place-unix.sh on Linux; windows by place-windows.ps1"
+          },
+          "type": {
+            "enum": [
+              "web",
+              "dns",
+              "aws-keys",
+              "word",
+              "pdf",
+              "excel",
+              "windows-folder",
+              "sensitive-command",
+              "env-dns",
+              "other"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "Destination path on that host. ~ and env vars allowed."
+          },
+          "artifact": {
+            "type": "string",
+            "description": "Path under household/ to the decoy contents or downloaded token file. Omit when embedded_in is set"
+          },
+          "embedded_in": {
+            "type": "string",
+            "description": "Id of another token whose decoy file contains this token's text (e.g. a DNS hostname inside a decoy notes file). Not placed on its own"
+          },
+          "post": {
+            "enum": [
+              "",
+              "folder-token",
+              "reg-import"
+            ],
+            "description": "Windows special handling"
+          },
+          "cloud": {
+            "enum": [
+              "",
+              "dropbox",
+              "icloud"
+            ],
+            "description": "Set when the path is inside a synced folder (place once)"
+          },
+          "alias": {
+            "type": "string",
+            "description": "Worker decoys: the decoy's full https URL on your Worker host (host + random path). Public-facing; matches household/worker.json."
+          },
+          "memo": {
+            "type": "string",
+            "description": "HOST=<device> | PATH=<file> | TYPE=<type> | ID=<id>. No personal details"
+          },
+          "manage_url": {
+            "type": "string",
+            "description": "SECRET. Never print or share."
+          },
+          "retired_manage_url": {
+            "type": "string",
+            "description": "SECRET. Manage link of a canarytokens token that is no longer used, kept so it can still be disabled later."
+          },
+          "status": {
+            "enum": [
+              "planned",
+              "minted",
+              "placed",
+              "retired"
+            ]
+          },
+          "placed_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "rotate_by": {
+            "type": "string",
+            "format": "date"
+          },
+          "selftest": {
+            "type": "string",
+            "description": "passed:YYYY-MM-DD"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

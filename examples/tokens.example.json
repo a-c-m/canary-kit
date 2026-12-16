@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "tokens": [
+    {
+      "id": "decoy-001",
+      "host": "laptop",
+      "os": "mac",
+      "type": "web",
+      "path": "~/Documents/Finance/bank-and-tax-logins.txt",
+      "artifact": "artifacts/decoy-001.txt",
+      "alias": "https://vault.example.com/nas/k7m2qd9x4t1vbn/login",
+      "memo": "HOST=laptop | PATH=~/Documents/Finance/bank-and-tax-logins.txt | TYPE=web | ID=decoy-001",
+      "status": "minted"
+    },
+    {
+      "id": "decoy-002",
+      "host": "laptop",
+      "os": "mac",
+      "type": "web",
+      "path": "~/Downloads/prod-db-dump-2023/.env",
+      "artifact": "artifacts/decoy-002.txt",
+      "alias": "https://vault.example.com/replica/q8w3e5r7t2y4u/admin",
+      "memo": "HOST=laptop | PATH=~/Downloads/prod-db-dump-2023/.env | TYPE=web | ID=decoy-002",
+      "status": "minted"
+    },
+    {
+      "id": "aws-001",
+      "host": "laptop",
+      "os": "mac",
+      "type": "aws-keys",
+      "path": "~/Documents/ssh-and-vpn-keys-export/credentials",
+      "artifact": "artifacts/aws-001.txt",
+      "memo": "HOST=laptop | PATH=~/Documents/ssh-and-vpn-keys-export/credentials | TYPE=aws-keys | ID=aws-001",
+      "manage_url": "SECRET-DO-NOT-SHARE",
+      "status": "minted"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "zone": "example.com",
+  "worker_name": "edge-gateway",
+  "dedupe_seconds": 600,
+  "decoys": [
+    {
+      "host": "vault.example.com",
+      "path": "/nas/k7m2qd9x4t1vbn/login",
+      "id": "decoy-001",
+      "device": "laptop",
+      "file": "~/Documents/Finance/bank-and-tax-logins.txt",
+      "fallback_url": "https://canarytokens.example/traffic/EXAMPLE-FALLBACK/payments.js"
+    },
+    {
+      "host": "vault.example.com",
+      "path": "/replica/q8w3e5r7t2y4u/admin",
+      "id": "decoy-002",
+      "device": "laptop",
+      "file": "~/Downloads/prod-db-dump-2023/.env",
+      "fallback_url": "https://canarytokens.example/traffic/EXAMPLE-FALLBACK/payments.js"
+    }
+  ]
+}

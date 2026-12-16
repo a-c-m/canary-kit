@@ -1,0 +1,11 @@
+// Template for local testing only (`npx wrangler dev`). Real deploys use scripts/deploy-worker.ts,
+// which generates a private config from household/worker.json. Nothing real belongs in this file.
+{
+  "name": "edge-gateway",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": false,
+  "vars": {
+    "DECOYS": "{\"decoys\":[{\"host\":\"localhost\",\"path\":\"/share/q3-report\",\"id\":\"laptop-001\",\"device\":\"Laptop\",\"file\":\"~/Documents/Finance/bank-and-tax-logins.txt\"}]}"
+  }
+}

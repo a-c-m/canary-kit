@@ -1,0 +1,18 @@
+{
+  "name": "canary-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Guided canary token / tripwire setup for a household. No dependencies.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "validate": "node scripts/validate.ts",
+    "handover": "node scripts/handover.ts",
+    "audit": "node scripts/audit.ts",
+    "test": "node --test worker/test/*.test.ts",
+    "decoys:setup": "node scripts/setup-wizard.ts",
+    "decoys:deploy": "node scripts/deploy-worker.ts"
+  }
+}

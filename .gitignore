@@ -1,0 +1,4 @@
+# Private household data: tokens.json holds secret manage URLs
+household/*
+!household/.gitkeep
+.DS_Store

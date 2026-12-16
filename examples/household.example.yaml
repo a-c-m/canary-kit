@@ -1,0 +1,11 @@
+# household/household.yaml - the wizard writes this on the first run. Private (git-ignored).
+household: "Example Family"
+alerts:
+  email: "you@example.com"             # backup channel (canarytokens)
+  ntfy_server: "https://ntfy.sh"
+  ntfy_topic: "canary-REPLACE-WITH-LONG-RANDOM"   # generated; never share
+devices:            # name = hostname -s (Mac/Pi) or $env:COMPUTERNAME (Windows); capitals don't matter
+  - { name: "laptop",   os: mac,     owner: "Sam" }
+  - { name: "desk-win", os: windows, owner: "Sam" }
+profile: basic                          # basic | more
+consent: true                           # you own or administer these devices

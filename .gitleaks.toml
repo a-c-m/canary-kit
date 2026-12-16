@@ -1,0 +1,10 @@
+# gitleaks configuration: the default rules, plus one exclusion.
+# household/ is git-ignored and holds your own decoys, which are deliberately
+# credential-shaped (fake keys and passwords that alert when used). They never
+# leave your machine, so a scan of the working folder should not report them.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Private, git-ignored decoy data (deliberately fake credentials)"
+paths = ['''^household/''']
