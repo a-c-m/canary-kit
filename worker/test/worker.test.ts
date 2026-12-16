@@ -18,8 +18,9 @@ test('parseConfig accepts string or object and drops bad entries', () => {
 test('matchDecoy: exact host and path only', () => {
   const m = (u: string) => matchDecoy(config.decoys, new URL(u));
   assert.ok(m('https://files.example.com/share/q3-report'));
-  assert.ok(m('https://FILES.example.com/share/q3-report?x=1'));
-  assert.ok(m('https://files.example.com/share/q3-report/'));
+  assert.ok(m('https://FILES.example.com/share/q3-report'));
+  assert.equal(m('https://files.example.com/share/q3-report?x=1'), undefined);
+  assert.equal(m('https://files.example.com/share/q3-report/'), undefined);
   assert.equal(m('https://files.example.com/'), undefined);
   assert.equal(m('https://files.example.com/robots.txt'), undefined);
   assert.equal(m('https://files.example.com/favicon.ico'), undefined);
@@ -137,8 +138,9 @@ test('429 from ntfy is explained (shared Workers egress IP quota)', async () => 
     const quota = (async () => new Response('{"code":42908,"error":"daily message quota reached"}', { status: 429 })) as typeof fetch;
     assert.equal(await sendAlerts(env, hit, quota), false);
     const all = logged.join('\n');
-    assert.match(all, /ALERT FAILED \(ntfy\): HTTP 429.*42908/);
+    assert.match(all, /ALERT FAILED \(ntfy\): HTTP 429/);
     assert.match(all, /share egress IPs/);
+    assert.doesNotMatch(all, /42908|daily message quota reached/);
     assert.match(all, /NOT DELIVERED: ntfy=HTTP 429/);
     assert.ok(!all.includes('secret-topic'));
   } finally { console.error = origErr; }
@@ -304,4 +306,20 @@ test('log wording: "delivered via fallback" only when nothing but the fallback w
     assert.match(out.join('\n'), /alert dev1-001 delivered: ntfy=ok/);
     assert.doesNotMatch(out.join('\n'), /fallback/);
   } finally { console.error = origErr; console.log = origLog; }
+});
+
+test('backup secret takes precedence and 4xx failures are not delivered', async () => {
+  const url = 'https://tokens.example.com/backup';
+  const env = { DECOYS: config, FALLBACK_URLS: JSON.stringify({ [hit.decoy.id]: url }) };
+  const calls: string[] = [];
+  for (const status of [401, 404, 429]) {
+    const fail = (async (input, init) => {
+      calls.push(String(input));
+      assert.equal(init?.redirect, 'manual');
+      assert.ok(init?.signal);
+      return new Response(null, { status });
+    }) as typeof fetch;
+    assert.equal(await sendAlerts(env, hit, fail), false);
+  }
+  assert.deepEqual(calls, [url, url, url]);
 });

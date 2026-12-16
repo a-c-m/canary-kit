@@ -9,7 +9,7 @@ Quick path: `npm run decoys:setup`. This page explains what each step does and h
 |---|---|
 | **Decoy file** | A believable file on your computer (`~/Documents/Finance/bank-and-tax-logins.txt`, an old `.env`) holding one link. |
 | **Random path** | Each link is `https://vault.example.com/<word>/<14 random characters>/<word>`. Only someone who read the file can know it. |
-| **Worker** | One Cloudflare Worker on `vault.example.com`. An exact decoy path returns a plain sign-in page and sends an alert. Any other path or method returns a bland 404 and sends nothing. |
+| **Worker** | One Cloudflare Worker on `vault.example.com`. GET, HEAD and POST match the configured hostname and case-sensitive path as exposed by Cloudflare. A match returns 200 (a sign-in page for GET and POST) and queues an alert. A different trailing slash, a non-empty query, another path or another method returns 404. Someone who has the URL can tell a match from a miss. |
 | **ntfy** | Pushes the alert to your phone: which decoy, which file, the time, the visitor's IP, country and browser. |
 | **Canarytokens backup** | Optional but recommended: a canarytokens.org web token whose URL the Worker requests only if ntfy failed, so you still get an email. |
 
@@ -29,7 +29,7 @@ See the prerequisites in the README. Also pick a **spare subdomain** (the wizard
 2. **Place the decoys** on this computer with `scripts/place-unix.sh`: a preview first, then for real on Enter. An existing file is never overwritten; re-running is safe. Other computers: put this kit on them and run `scripts/place-unix.sh` (or `place-windows.ps1`) with the same `household/` folder, or copy the decoy text from `household/artifacts/` by hand.
 3. **Create a short-lived Cloudflare token.** A pre-filled page opens (Account > Workers Scripts > Edit, your account only). Set the expiry to tomorrow, check the summary lists exactly that one permission, create it and copy it. Unlike `wrangler login`, this token can do almost nothing and expires on its own.
 4. **Paste the tokens and deploy.** Hidden prompts: the Cloudflare token, then your ntfy token. Each is cleaned (terminal paste markers, spaces and line breaks are removed), then verified with the service before anything is deployed. They live in memory only; the ntfy token is stored as the Worker secret `NTFY_TOKEN`. The deploy creates the Worker and its Custom Domain (Cloudflare creates the DNS record and certificate), then checks the live host answers with a bland 404 without alerting.
-5. **Self-test.** The wizard copies each decoy URL in turn. Open it **once on your phone, on mobile data**. You should see a sign-in page and the phone should buzz within seconds, naming that decoy. Then try `https://vault.example.com/` and `/robots.txt`: a 404, no alert. Reloading a decoy within 10 minutes does not alert again.
+5. **Self-test.** The wizard copies each decoy URL in turn. Open it **once on your phone, on mobile data**. You should see a sign-in page and the phone should buzz within seconds, naming that decoy. Then try `https://vault.example.com/` and `/robots.txt`: a 404, no alert. Repeat hits from the same IP and path are usually suppressed for ten minutes after delivery. Default deduplication is local to a Cloudflare data centre and simultaneous requests can race.
 6. **Delete the Cloudflare token** (My Profile > API Tokens). It would expire anyway; delete it.
 
 Ctrl-C is always safe. If it stops after you created a token, it reminds you to delete it.

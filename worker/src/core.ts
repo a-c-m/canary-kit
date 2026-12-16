@@ -20,11 +20,10 @@ export function parseConfig(raw: unknown): Config {
   return { decoys, dedupeSeconds: typeof s === 'number' && s >= 0 ? s : undefined };
 }
 
-/** Exact match on host (case-insensitive, port ignored) and path (case-sensitive; one trailing slash tolerated; query ignored). */
+/** Match the canonical path exposed by the runtime, with no path aliases. */
 export function matchDecoy(decoys: Decoy[], url: URL): Decoy | undefined {
-  const host = url.hostname.toLowerCase();
-  const path = url.pathname.length > 1 ? url.pathname.replace(/\/$/, '') : url.pathname;
-  return decoys.find(d => d.host === host && d.path.replace(/\/$/, '') === path);
+  if (url.search || url.port || url.hash) return undefined;
+  return decoys.find(d => d.host === url.hostname && d.path === url.pathname);
 }
 
 /** The visitor's browser string with the decoy id appended, so a shared fallback alert still names the decoy. */
@@ -40,10 +39,8 @@ export function describeHit(h: Hit): string {
     `Decoy ${h.decoy.id} opened on ${h.decoy.device}`,
     `File: ${h.decoy.file}`,
     `Time: ${h.time}`,
-    `URL: https://${h.host}${h.path}`,
     `IP: ${h.ip} (${h.country})`,
     `Browser: ${oneLine(h.userAgent) || '-'}`,
-    `Referrer: ${oneLine(h.referrer) || '-'}`,
   ].join('\n');
 }
 
@@ -57,6 +54,7 @@ export function ntfyRequest(topicUrl: string, h: Hit, token?: string): { url: st
     url: topicUrl,
     init: {
       method: 'POST',
+      redirect: 'manual',
       headers: { Title: oneLine(`Decoy opened: ${h.decoy.id}`), Priority: 'urgent', Tags: 'warning', ...(t ? { Authorization: `Bearer ${t}` } : {}) },
       body: describeHit(h),
     },
