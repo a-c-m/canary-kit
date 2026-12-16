@@ -8,7 +8,7 @@
       "type": "web",
       "path": "~/Documents/Finance/bank-and-tax-logins.txt",
       "artifact": "artifacts/decoy-001.txt",
-      "alias": "https://vault.example.com/nas/k7m2qd9x4t1vbn/login",
+      "alias": "https://workspace.example.com/nas/k7m2qd9x4t1vbn/login",
       "memo": "HOST=laptop | PATH=~/Documents/Finance/bank-and-tax-logins.txt | TYPE=web | ID=decoy-001",
       "status": "minted"
     },
@@ -19,7 +19,7 @@
       "type": "web",
       "path": "~/Downloads/prod-db-dump-2023/.env",
       "artifact": "artifacts/decoy-002.txt",
-      "alias": "https://vault.example.com/replica/q8w3e5r7t2y4u/admin",
+      "alias": "https://workspace.example.com/replica/q8w3e5r7t2y4u/admin",
       "memo": "HOST=laptop | PATH=~/Downloads/prod-db-dump-2023/.env | TYPE=web | ID=decoy-002",
       "status": "minted"
     },

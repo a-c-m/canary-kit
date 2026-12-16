@@ -23,7 +23,7 @@ A canary token is a decoy that alerts you when someone uses it. An unexpected al
 
 ## Bonus if you own a domain
 
-Put the Worker on an unused subdomain of a domain you manage on Cloudflare. A decoy can point to an ordinary-looking URL such as `https://vault.example.com/nas/k7m2qd9x4t1vbn/login`. Common scanner requests such as `/` or `/robots.txt` get a silent 404.
+Put the Worker on an unused subdomain of a domain you manage on Cloudflare. A decoy can point to an ordinary-looking URL such as `https://portal.example.com/nas/k7m2qd9x4t1vbn/login`. Common scanner requests such as `/` or `/robots.txt` get a silent 404.
 
 Without a domain, use the Claude Code skill to set up canarytokens.org tokens directly, including fake cloud keys.
 

@@ -89,18 +89,40 @@ test('ntfy account check: rejected token fails; no tier warns about per-IP limit
   assert.match(down.message, /could not check/);
 });
 
-import { buildTemplate } from '../../scripts/wizard-lib.ts';
+import { buildTemplate, isDnsLabel, suggestSubdomain } from '../../scripts/wizard-lib.ts';
 import { checkWorkerConfig } from '../../scripts/worker-config.ts';
 import type { Token } from '../../scripts/lib.ts';
 
 test('first-run template is valid, random per run, and uses only the given domain', () => {
-  const t = buildTemplate({ zone: 'mydomain.test', device: 'box', os: 'mac', email: 'me@mydomain.test' });
+  const t = buildTemplate({ zone: 'example.com', subdomain: 'connect', device: 'box', os: 'mac', email: 'me@example.com' });
   assert.equal(t.worker.decoys.length, 3);
   assert.deepEqual(checkWorkerConfig(t.worker, t.tokens.tokens as unknown as Token[]), []);
   assert.match(t.household, /ntfy_topic: "canary-[a-z0-9]{24}"/);
-  const t2 = buildTemplate({ zone: 'mydomain.test', device: 'box', os: 'mac', email: 'me@mydomain.test' });
+  const t2 = buildTemplate({ zone: 'example.com', subdomain: 'connect', device: 'box', os: 'mac', email: 'me@example.com' });
   assert.notEqual(t.worker.decoys[0].path, t2.worker.decoys[0].path);
-  for (const a of t.artifacts) assert.match(a.text, /https:\/\/vault\.mydomain\.test\/[a-z]+\/[a-z0-9]{14}\//);
-  const f = buildTemplate({ zone: 'mydomain.test', device: 'box', os: 'linux', email: 'me@mydomain.test', fallbackUrl: 'https://x.test/a' });
-  assert.ok(f.worker.decoys.every(d => d.fallback_url === 'https://x.test/a'));
+  for (const a of t.artifacts) assert.match(a.text, /https:\/\/connect\.example\.com\/[a-z]+\/[a-z0-9]{14}\//);
+  const f = buildTemplate({ zone: 'example.com', subdomain: 'connect', device: 'box', os: 'linux', email: 'me@example.com', fallbackUrl: 'https://alerts.example.com/a' });
+  assert.ok(f.worker.decoys.every(d => d.fallback_url === 'https://alerts.example.com/a'));
+});
+
+test('suggestions cover at least fifteen different valid DNS labels', () => {
+  let count = 0;
+  suggestSubdomain(max => { count = max; return 0; });
+  assert.ok(count >= 15);
+  const options = Array.from({ length: count }, (_, index) => suggestSubdomain(() => index));
+  assert.equal(new Set(options).size, count);
+  assert.ok(options.every(isDnsLabel));
+  assert.ok(options.includes(suggestSubdomain()));
+});
+
+test('custom subdomain is a single DNS label and is written into the config and links', () => {
+  for (const invalid of ['', 'two.labels', '-foo', 'foo-', 'foo_bar', 'foo bar', 'a'.repeat(64)]) {
+    assert.equal(isDnsLabel(invalid), false, invalid);
+  }
+  const options = { zone: 'example.com', device: 'box', os: 'mac' as const, email: 'me@example.com' };
+  for (const valid of ['3', 'Remote-2', 'a'.repeat(63)]) assert.ok(isDnsLabel(valid));
+  const custom = buildTemplate({ ...options, subdomain: 'Remote-2' });
+  assert.ok(custom.worker.decoys.every(d => d.host === 'remote-2.example.com'));
+  assert.ok(custom.tokens.tokens.every(t => t.alias.startsWith('https://remote-2.example.com/')));
+  assert.throws(() => buildTemplate({ ...options, subdomain: 'two.labels' }), /Invalid subdomain/);
 });

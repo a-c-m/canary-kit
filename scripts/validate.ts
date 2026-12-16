@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { artifactPath } from './placement-paths.ts';
 import { ntfyOrigin } from './wizard-lib.ts';
-import { checkWorkerConfig, warnWorkerConfig, type WorkerConfig } from './worker-config.ts';
+import { checkWorkerConfig, warnWorkerConfig, withLegacyHosts, type WorkerConfig } from './worker-config.ts';
 import { DNS_CAVEAT, webPathWarning } from './names.ts';
 import { args, householdDir, loadHousehold, loadRegistry, repoRoot, hostKey, expandPath, osKinds, thisHost, type Token } from './lib.ts';
 
@@ -132,7 +132,7 @@ for (const t of tokens) {
 let workerConfig: WorkerConfig | undefined;
 if (existsSync(workerFile)) {
   try {
-    const wc = JSON.parse(readFileSync(workerFile, 'utf8'));
+    const wc = withLegacyHosts(JSON.parse(readFileSync(workerFile, 'utf8')));
     if (Array.isArray(wc?.decoys)) workerConfig = wc;
     for (const p of checkWorkerConfig(wc, tokens)) err('worker.json', p);
     if ('old_redirect_rule' in wc) warn('worker.json', '"old_redirect_rule" is no longer used; delete that line');

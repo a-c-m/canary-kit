@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 // Pure helpers for the decoys:setup wizard (URL building, labels). No I/O, so they are unit-tested.
 
 const DASH = 'https://dash.cloudflare.com';
@@ -96,6 +96,18 @@ import { randomSegment, randomTopic } from './names.ts';
 
 export const PLACEHOLDER_ZONE = 'example.com';
 
+const subdomainLabels = [
+  'portal', 'sso', 'files', 'intranet', 'nas', 'backup', 'remote', 'myaccount',
+  'docs', 'vpn', 'status', 'workspace', 'support', 'gateway', 'storage', 'access',
+  'dashboard', 'connect',
+];
+
+export const suggestSubdomain = (pick = randomInt): string => subdomainLabels[pick(subdomainLabels.length)];
+
+export function isDnsLabel(label: string): boolean {
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label);
+}
+
 const decoyKinds = [
   { prefix: 'nas', tail: 'login', file: '~/Documents/Finance/bank-and-tax-logins.txt', text: (u: string) => `Bank and tax logins (old, do not delete)\nNAS admin: ${u}\nuser: admin  password: Summer2019!\n` },
   { prefix: 'replica', tail: 'admin', file: '~/Downloads/prod-db-dump-2023/.env', text: (u: string) => `REPLICA_ADMIN_URL=${u}\nAPI_USER=admin\nAPI_PASSWORD=Summer2019!\n` },
@@ -103,8 +115,10 @@ const decoyKinds = [
 ];
 
 /** Everything the wizard writes on a first run: pure, so it is unit-tested. Paths and the topic are random each time. */
-export function buildTemplate(o: { zone: string; device: string; os: 'mac' | 'linux'; email: string; ntfyServer?: string; fallbackUrl?: string }) {
-  const host = `vault.${o.zone}`;
+export function buildTemplate(o: { zone: string; subdomain?: string; device: string; os: 'mac' | 'linux'; email: string; ntfyServer?: string; fallbackUrl?: string }) {
+  const label = o.subdomain ?? suggestSubdomain();
+  if (!isDnsLabel(label)) throw new Error('Invalid subdomain label.');
+  const host = `${label.toLowerCase()}.${o.zone}`;
   const decoys = decoyKinds.map((k, i) => {
     const id = `decoy-00${i + 1}`, path = `/${k.prefix}/${randomSegment()}/${k.tail}`;
     return { id, host, path, device: o.device, file: k.file, ...(o.fallbackUrl ? { fallback_url: o.fallbackUrl } : {}), text: k.text(`https://${host}${path}`) };

@@ -13,7 +13,7 @@ First look: `npm run validate`, then `npm run decoys:setup -- --logs`, open the 
 | no line at all | Either the request never reached the Worker (see the next section), or the URL is not an exact decoy path: compare it with `household/worker.json` (paths are case-sensitive). |
 
 ## The page does not load ("server not found" or a certificate error)
-- **Test on mobile data.** A home router or resolver can cache "does not exist" (NXDOMAIN) from before the new DNS record existed, for minutes to hours. Switch your phone's wifi off, or run `dig +short vault.example.com @1.1.1.1`.
+- **Test on mobile data.** A home router or resolver can cache "does not exist" (NXDOMAIN) from before the new DNS record existed, for minutes to hours. Switch your phone's wifi off, or run `dig +short connect.example.com @1.1.1.1`.
 - Certificates take a minute or two after the first deploy. Deployment retries the hostname check. Run `--from selftest` later to retry the manual alert test.
 - Check the host under Workers & Pages > your Worker > Settings > Domains.
 

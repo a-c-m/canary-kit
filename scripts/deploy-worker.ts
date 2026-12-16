@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline/promises';
 import { args, householdDir, loadHousehold, loadRegistry, repoRoot } from './lib.ts';
 import { deployPermissions, preflight, wranglerPackage } from './cloudflare.ts';
 import { ntfyOrigin } from './wizard-lib.ts';
-import { checkWorkerConfig, type WorkerConfig } from './worker-config.ts';
+import { checkWorkerConfig, withLegacyHosts } from './worker-config.ts';
 
 const usage = 'Usage: npm run decoys:deploy -- [--email] [--dry-run] [--dir HOUSEHOLD_DIR] [--config FILE]';
 const opt = args({ dir: 'value', config: 'value', email: 'bool', 'dry-run': 'bool' }, usage);
@@ -17,7 +17,7 @@ const fail = (m: string): never => { console.error(m); process.exit(1); };
 const say = (m: string) => console.log(m);
 if (!existsSync(cfgPath)) fail(`worker config not found: ${cfgPath}\n(run npm run decoys:setup to create household/worker.json for you)`);
 
-const cfg: WorkerConfig = JSON.parse(readFileSync(cfgPath, 'utf8'));
+const cfg = withLegacyHosts(JSON.parse(readFileSync(cfgPath, 'utf8')));
 const hh = loadHousehold(dir);
 
 // Ask only for what is missing (and only if a person is there to answer).
@@ -60,7 +60,7 @@ const makeWranglerConfig = () => ({
 });
 
 say(`decoys: ${cfg.decoys.length}   hosts: ${hosts.join(', ')}   alerts: ntfy${wantEmail ? ' + email' : ''}`);
-if (dry) { say(`[dry-run] would check resource ownership and deploy ${name}. No network calls or files written.`); process.exit(0); }
+if (dry) { say(`[dry-run] would check resource ownership and deploy ${name} to ${hosts.join(', ')}. No network calls or files written.`); process.exit(0); }
 
 const token = process.env.CLOUDFLARE_API_TOKEN;
 if (!token) fail(`Use npm run decoys:setup for a hidden token prompt, or set CLOUDFLARE_API_TOKEN with: ${deployPermissions}.`);

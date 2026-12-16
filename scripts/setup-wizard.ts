@@ -16,8 +16,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { args, householdDir, loadHousehold, repoRoot, today } from './lib.ts';
 import { deployPermissions, preflight, wranglerPackage } from './cloudflare.ts';
-import { PLACEHOLDER_ZONE, ntfyOrigin, apiTokensUrl, buildTemplate, describeNtfyAccount, describeVerify, fromSteps, isAccountId, ntfyTokenProblem, sanitizeNtfyToken, sanitizeToken, tokenName, tokenProblem, tokenUrl, tomorrow, workersHomeUrl } from './wizard-lib.ts';
-import type { WorkerConfig } from './worker-config.ts';
+import { PLACEHOLDER_ZONE, ntfyOrigin, apiTokensUrl, buildTemplate, describeNtfyAccount, describeVerify, fromSteps, isAccountId, isDnsLabel, suggestSubdomain, ntfyTokenProblem, sanitizeNtfyToken, sanitizeToken, tokenName, tokenProblem, tokenUrl, tomorrow, workersHomeUrl } from './wizard-lib.ts';
+import { withLegacyHosts } from './worker-config.ts';
 
 const usage = 'Usage: npm run decoys:setup -- [--dry-run] [--from place|redeploy|token|selftest|cleanup] [--logs] [--dir HOUSEHOLD_DIR] [--config FILE]';
 const opt = args({ dir: 'value', config: 'value', from: 'value', logs: 'bool', 'dry-run': 'bool' }, usage);
@@ -150,17 +150,25 @@ if (!existsSync(cfgPath)) {
   if (typeof opt.config === 'string' || hasAny) fail(`worker config not found: ${cfgPath}\n(delete the other files in ${dir} to let the wizard create a fresh set, or see docs/TUTORIAL.md "Add a decoy")`);
   const os = process.platform === 'darwin' ? 'mac' : process.platform === 'linux' ? 'linux' : fail('The wizard runs on macOS or Linux. On Windows use WSL, or follow docs/TUTORIAL.md.');
   console.log(`\nFirst run: creating your private config in ${dir} (git-ignored).`);
+  const proposal = suggestSubdomain();
+  let subdomain = proposal;
   let zone = PLACEHOLDER_ZONE, email = 'you@example.com', fallbackUrl = '';
   if (!dry) {
-    while (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(zone) || zone === PLACEHOLDER_ZONE) zone = (await line('  Your domain on Cloudflare (e.g. mydomain.com): ')).toLowerCase();
+    while (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(zone) || zone === PLACEHOLDER_ZONE) zone = (await line('  Your domain on Cloudflare (e.g. team.example.com): ')).toLowerCase();
+    console.log('  Choose an unused subdomain that fits your domain. DNS is checked after you enter the Cloudflare token.');
+    for (;;) {
+      subdomain = await line(`  Subdomain label [${proposal}] (Enter to accept): `) || proposal;
+      if (isDnsLabel(subdomain)) break;
+      console.log('  Enter one label, 1–63 letters, digits or hyphens, starting and ending with a letter or digit.');
+    }
     while (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email === 'you@example.com') email = await line('  Your email for the backup alert (canarytokens): ');
     console.log('  Backup alert (optional but recommended): a second, independent route if ntfy is ever down.');
     console.log('  On canarytokens.org choose "Web bug / URL", enter your email and any memo, create it, and paste the token URL here.');
     open('https://canarytokens.org/nest/');
     fallbackUrl = await hidden('  Paste the backup token URL (hidden), or press Enter to skip: ');
     if (fallbackUrl && !/^https:\/\/\S+$/.test(fallbackUrl)) { console.log('  Not a https:// URL: skipped (add "fallback_url" to household/worker.json later).'); fallbackUrl = ''; }
-  } else console.log(`  [dry-run] would ask for your domain and email; using ${zone} and ${email} for the template.`);
-  const t = buildTemplate({ zone, device: hostname().split('.')[0].toLowerCase(), os, email, fallbackUrl: fallbackUrl || undefined });
+  } else console.log(`  [dry-run] would ask for your domain and email; using ${proposal}.${zone} and ${email} for the template.`);
+  const t = buildTemplate({ zone, subdomain, device: hostname().split('.')[0].toLowerCase(), os, email, fallbackUrl: fallbackUrl || undefined });
   mkdirSync(join(dir, 'artifacts'), { recursive: true });
   const put = (f: string, body: string) => writeFileSync(join(dir, f), body, { mode: 0o600 });
   put('household.yaml', t.household);
@@ -171,7 +179,7 @@ if (!existsSync(cfgPath)) {
   console.log('  The decoy file locations are samples. To use your own, press Ctrl-C now, edit "file" in worker.json and "path" in tokens.json, then run this again (docs/TUTORIAL.md).');
 }
 
-const cfg: WorkerConfig & { account_id?: string } = JSON.parse(readFileSync(cfgPath, 'utf8'));
+const cfg = withLegacyHosts(JSON.parse(readFileSync(cfgPath, 'utf8')));
 const hosts = [...new Set((cfg.decoys ?? []).map(d => d.host.toLowerCase()))];
 if (!cfg.zone || hosts.length === 0) fail('worker.json needs "zone" and at least one decoy');
 if (cfg.zone === PLACEHOLDER_ZONE && !dry) fail(`Edit "zone" in ${cfgPath} (and the "host" of each decoy) to your own domain, then run this again.`);

@@ -4,7 +4,7 @@
   "dedupe_seconds": 600,
   "decoys": [
     {
-      "host": "vault.example.com",
+      "host": "workspace.example.com",
       "path": "/nas/k7m2qd9x4t1vbn/login",
       "id": "decoy-001",
       "device": "laptop",
@@ -12,7 +12,7 @@
       "fallback_url": "https://canarytokens.example/traffic/EXAMPLE-FALLBACK/payments.js"
     },
     {
-      "host": "vault.example.com",
+      "host": "workspace.example.com",
       "path": "/replica/q8w3e5r7t2y4u/admin",
       "id": "decoy-002",
       "device": "laptop",

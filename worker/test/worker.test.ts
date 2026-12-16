@@ -194,7 +194,7 @@ test('an old, guessable path is a bland 404 and never alerts once the decoy path
 });
 
 // ---- one host, several random paths; true positives only; authenticated ntfy ----
-const HOST = 'vault.example.com';
+const HOST = 'gateway.example.com';
 const mk = (id: string, path: string, file: string, extra: object = {}) => ({ host: HOST, path, id, device: 'Laptop', file, ...extra });
 const multi = [
   mk('dev1-001', '/webmail/s/h5j8k2l6p3m9d/login', '~/Documents/Finance/bank-and-tax-logins.txt'),

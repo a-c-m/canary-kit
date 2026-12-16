@@ -8,6 +8,15 @@ export type WorkerConfig = { zone: string; account_id?: string; deployment_id?: 
 const hostRe = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const bad = /canary|trap|honey|token|alert/i;
 
+/** Older configurations without a stored hostname used the original default. */
+export function withLegacyHosts(cfg: WorkerConfig): WorkerConfig {
+  if (typeof cfg?.zone !== 'string' || !Array.isArray(cfg.decoys)) return cfg;
+  return {
+    ...cfg,
+    decoys: cfg.decoys.map(decoy => decoy && decoy.host === undefined ? { ...decoy, host: `vault.${cfg.zone}` } : decoy),
+  };
+}
+
 /** Returns a list of problems (empty = fine). Pure, so it is easy to test. */
 export function checkWorkerConfig(cfg: WorkerConfig, tokens: Token[]): string[] {
   const out: string[] = [];
