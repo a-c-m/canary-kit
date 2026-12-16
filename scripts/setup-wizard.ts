@@ -199,8 +199,12 @@ if (opt.logs) {
   });
   const lines = createInterface({ input: child.stdout });
   lines.on('line', (value) => {
-    // Wrangler prints incoming request URLs. Only show our Worker delivery messages.
-    if (/^\s*\((?:log|error)\) (?:alert [\w-]+ (?:delivered|NOT DELIVERED)|ALERT FAILED \()/.test(value)) console.log(value);
+    // Strip request URLs and free-form log text from older Worker versions.
+    const alert = value.match(/^\s*\((?:log|error)\) (alert [\w-]+ (?:delivered via fallback|delivered|NOT DELIVERED))[^:]*: (.*)$/);
+    if (alert) {
+      const channels = alert[2].match(/\b(?:ntfy|email|fallback)=(?:HTTP \d{3}|ok|error|not configured)\b/g);
+      console.log([alert[1], ...(channels ?? [])].join(' '));
+    }
   });
   const status = await new Promise<number>(done => {
     child.once('error', () => done(1));
@@ -214,7 +218,7 @@ if (opt.logs) {
 // 1
 if (start <= 1) {
 head(1);
-const v = node('validate.ts');
+const v = node('validate.ts', ['--config', cfgPath]);
 if (v.status !== 0) fail('Fix the errors above, then run this again. Nothing was deployed.');
 const hh = loadHousehold(dir);
 console.log('  Phone alerts: install the free ntfy app and subscribe to your private topic.');

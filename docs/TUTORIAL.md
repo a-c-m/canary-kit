@@ -54,7 +54,12 @@ Free-tier caveat: ntfy counts a logged-in publisher per account only when the ac
 Press Enter to omit a token from this upload. Wrangler preserves an existing ntfy secret. A fresh Worker publishes anonymously when the token is omitted.
 
 ## Add or change decoys
-Edit `household/worker.json`: one entry per decoy with the same `host` and a different random `path`. Get random segments with `node scripts/names.ts`. Each entry's `id`, `device` and `file` must match a `web` token in `household/tokens.json` (its `alias` is the full URL, its `path` the file). Then `npm run validate` and `npm run decoys:setup -- --from redeploy`, and put the new URL into the decoy file (`household/artifacts/<id>.txt`) and `scripts/place-unix.sh`.
+1. To replace a placed Unix decoy, preview removal with `scripts/place-unix.sh --remove --dry-run --id decoy-001`. Remove `--dry-run` only after checking the target. The script removes the file only while it still matches the old artifact. Leave unrelated files alone.
+2. Update the decoy in `household/worker.json` and its registry entry in `household/tokens.json`. Keep the ID and make the device, file location and full URL agree. Use `node scripts/names.ts` for a fresh random path segment. Regenerate the artifact with the new URL before placing it. The placement script reads the registry and artifact directly.
+3. Run `npm run validate`, preview with `scripts/place-unix.sh --dry-run --id decoy-001`, then place it by removing `--dry-run`. Replace the example ID with your decoy’s ID.
+4. Run `npm run decoys:setup -- --from redeploy`. At self-test, open the link from the placed file once and confirm it triggers the expected alert. Use mobile data when testing on a phone.
+
+For a first upgrade of an existing deployment, redeploy before rotating any names or paths so the wizard can recognise its legacy settings. It records an ownership ID for future updates.
 
 Optional per decoy: `fallback_url`, the canarytokens backup. Use one web token for all decoys: the Worker appends the decoy id to the browser string it forwards, and canarytokens shows it, so the alert still names the decoy.
 
@@ -72,4 +77,12 @@ The Worker uses the canarytokens URL only when ntfy (and Worker email, if enable
 A DNS canarytoken puts a hostname in a file (a database host in a `.env`) and fires when **anyone looks that name up**. Unlike a Worker path it fires on any lookup, including security tools and scanners that merely read the file, so it can give false alarms that teach you to ignore real ones. The kit does not set these up for you. If you want one anyway: create a DNS token on canarytokens.org, put the hostname it gives you into the file, add it to `tokens.json` (`type: dns`, `embedded_in` the file's other token, or its own `artifact`), and expect `npm run validate` to remind you of this caveat.
 
 ## Keep it private
-`household/` is git-ignored and holds your topic and token links. `npm run validate` refuses to pass if a token link or your ntfy topic appears anywhere outside it. Never paste a token into chat or a file.
+`household/` is git-ignored and holds your topic and token links. Keep it private. Use the wizard’s hidden prompts for access tokens.
+
+`npm run validate` scans local regular files in the repository and selected private directory. It checks known management, decoy and fallback URLs and the ntfy topic, plus recognisable ntfy access tokens, labelled Cloudflare access tokens and exact access token values supplied in the relevant environment variables. Reports identify the file and secret type without showing the value.
+
+- Management URLs belong in the token registry and fallback URLs in the selected Worker config.
+- A decoy URL may appear in the registry, the corresponding artifact and its expected placement if that placement falls within the scanned directories.
+- The topic can appear in the private directory apart from handover pages.
+
+The scan skips symlinks, Git history, `node_modules` and files outside its roots. Unlabelled Cloudflare tokens can only be recognised if their exact values were supplied in the environment.

@@ -1,13 +1,17 @@
 // Validate household/tokens.json before placing. Exit 1 on any error.
-// Usage: node scripts/validate.ts [--dir HOUSEHOLD_DIR]
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+// Usage: node scripts/validate.ts [--dir HOUSEHOLD_DIR] [--config FILE]
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute } from 'node:path';
-import { checkWorkerConfig, warnWorkerConfig } from './worker-config.ts';
+import { artifactPath } from './placement-paths.ts';
+import { ntfyOrigin } from './wizard-lib.ts';
+import { checkWorkerConfig, warnWorkerConfig, type WorkerConfig } from './worker-config.ts';
 import { DNS_CAVEAT, webPathWarning } from './names.ts';
-import { args, householdDir, loadHousehold, loadRegistry, repoRoot, hostKey, type Token } from './lib.ts';
+import { args, householdDir, loadHousehold, loadRegistry, repoRoot, hostKey, expandPath, osKinds, thisHost, type Token } from './lib.ts';
 
-const opt = args({ dir: 'value' }, 'Usage: node scripts/validate.ts [--dir HOUSEHOLD_DIR]');
-const dir = householdDir(opt.dir);
+const opt = args({ dir: 'value', config: 'value' }, 'Usage: node scripts/validate.ts [--dir HOUSEHOLD_DIR] [--config FILE]');
+const canonical = (path: string) => existsSync(path) ? realpathSync(path) : path;
+const dir = canonical(householdDir(opt.dir));
+const workerFile = typeof opt.config === 'string' ? canonical(resolve(opt.config)) : join(dir, 'worker.json');
 const errors: string[] = [];
 const warnings: string[] = [];
 const err = (where: string, msg: string) => errors.push(`ERROR ${where}: ${msg}`);
@@ -42,6 +46,10 @@ const tokens: Token[] = Array.isArray(reg.tokens) ? reg.tokens : [];
 
 let household;
 try { household = loadHousehold(dir); } catch (e) { err('household.yaml', (e as Error).message); }
+if (household?.alerts?.ntfy_server) {
+  try { ntfyOrigin(household.alerts.ntfy_server); }
+  catch { err('household.yaml', 'ntfy_server must use HTTPS without credentials, a query or a fragment'); }
+}
 if (!household) warn('household.yaml', 'not found or unreadable; skipping device and personal-detail checks');
 
 // --- 2. Cross-checks ---
@@ -55,7 +63,7 @@ const personal = [household?.household, household?.alerts?.email, household?.ale
 const devices = new Map((household?.devices ?? []).map(d => [hostKey(String(d.name)), d]));
 const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const workerIds = new Set<string>();   // tokens served by the Worker: no canarytokens manage page of their own
-try { const w = JSON.parse(readFileSync(join(dir, 'worker.json'), 'utf8')); for (const d of w.decoys ?? []) workerIds.add(d.id); } catch { /* optional file */ }
+try { const w = JSON.parse(readFileSync(workerFile, 'utf8')); for (const d of w.decoys ?? []) workerIds.add(d.id); } catch { /* optional file */ }
 let seenDnsCaveat = false;
 const memoRe = /^HOST=(\S+) \| PATH=(.+) \| TYPE=(\S+) \| ID=(\S+)$/;
 
@@ -73,7 +81,7 @@ for (const t of tokens) {
     }
     if (t.memo.includes('@')) err(t.id, 'memo contains "@" (looks like an email address)');
     const values = t.memo.replace(/\b(HOST|PATH|TYPE|ID)=/g, ' ');
-    for (const p of personal) if (new RegExp(`(^|\\W)${escapeRe(p)}(\\W|$)`, 'i').test(values)) err(t.id, `memo contains a personal detail from household.yaml ("${p}")`);
+    for (const p of personal) if (new RegExp(`(^|\\W)${escapeRe(p)}(\\W|$)`, 'i').test(values)) err(t.id, 'memo contains a personal detail from household.yaml');
   } else if (live) err(t.id, 'minted token has no memo');
 
   // alias: the Worker URL of a decoy (https://<host>/<random path>)
@@ -99,7 +107,10 @@ for (const t of tokens) {
     const rel = relative(dir, abs);
     if (isAbsolute(t.artifact) || rel.startsWith('..')) err(t.id, 'artifact must be a path inside the household folder');
     else if (!existsSync(abs)) { if (live) err(t.id, `artifact missing: ${t.artifact}`); }
-    else if (!statSync(abs).isFile()) err(t.id, `artifact is not a file: ${t.artifact}`);
+    else {
+      try { artifactPath(dir, t.artifact); }
+      catch { err(t.id, 'artifact must resolve to a regular file inside artifacts'); }
+    }
   } else if (live) err(t.id, 'minted token has no artifact (or embedded_in)');
 
   if (live && !t.manage_url && !workerIds.has(t.id)) warn(t.id, 'no manage_url recorded; you will not be able to disable this token later');
@@ -118,10 +129,11 @@ for (const t of tokens) {
 }
 
 // --- 2b. Worker decoys (optional): household/worker.json ---
-const workerFile = join(dir, 'worker.json');
+let workerConfig: WorkerConfig | undefined;
 if (existsSync(workerFile)) {
   try {
     const wc = JSON.parse(readFileSync(workerFile, 'utf8'));
+    if (Array.isArray(wc?.decoys)) workerConfig = wc;
     for (const p of checkWorkerConfig(wc, tokens)) err('worker.json', p);
     if ('old_redirect_rule' in wc) warn('worker.json', '"old_redirect_rule" is no longer used; delete that line');
     for (const p of warnWorkerConfig(wc)) warn('worker.json', p);
@@ -129,35 +141,83 @@ if (existsSync(workerFile)) {
   } catch (e) { err('worker.json', `unreadable: ${(e as Error).message}`); }
 }
 
-// --- 3. Secrets must not leak outside tokens.json ---
-// Only real-looking secrets (manage URLs) and the ntfy topic; scanned in the household folder and the repo.
-const secrets = [
-  ...tokens.flatMap(t => [t.manage_url, t.retired_manage_url]).filter((u): u is string => !!u && /^https?:\/\//.test(u)).map(v => ({ v, what: 'a manage_url' })),
-  ...(household?.alerts?.ntfy_topic && household.alerts.ntfy_topic.length >= 12 ? [{ v: household.alerts.ntfy_topic, what: 'the ntfy topic' }] : []),
-];
+// --- 3. Known secrets and recognisable access tokens ---
 const registryFile = resolve(dir, 'tokens.json');
-const skipDirs = new Set(['.git', 'node_modules']);
-function* walk(d: string): Generator<string> {
-  for (const e of readdirSync(d, { withFileTypes: true })) {
-    const p = join(d, e.name);
-    if (e.isDirectory()) { if (!skipDirs.has(e.name)) yield* walk(p); }
-    else if (e.isFile()) yield p;
+const secrets: { value: string; label: string; allowed: Set<string> }[] = [];
+function track(value: string | undefined, label: string, allowed: string[] = []) {
+  if (value) secrets.push({ value, label, allowed: new Set(allowed) });
+}
+
+const placements = new Map<string, string[]>();
+for (const token of tokens) {
+  const paths: string[] = [];
+  if (token.artifact) {
+    try { paths.push(artifactPath(dir, token.artifact)); }
+    catch { /* The config check handles missing and invalid artifacts. */ }
+  }
+  if (typeof token.path === 'string' && typeof token.host === 'string' &&
+      hostKey(token.host) === hostKey(thisHost()) && osKinds().includes(token.os)) {
+    const placed = resolve(expandPath(token.path));
+    paths.push(token.post === 'folder-token' ? join(placed, 'desktop.ini') : placed);
+  }
+  placements.set(token.id, paths);
+  for (const url of [token.manage_url, token.retired_manage_url]) {
+    if (typeof url === 'string' && /^https?:\/\//.test(url)) track(url, 'a management URL', [registryFile]);
   }
 }
-const shown = (f: string) => relative(dir, f).startsWith('..') ? relative(repoRoot, f) : `household/${relative(dir, f)}`;
-if (secrets.length) {
-  const roots = [...new Set([repoRoot, dir])];
-  const seen = new Set<string>();
-  for (const root of roots) for (const f of walk(root)) {
-    if (seen.has(f)) continue; seen.add(f);
-    const buf = readFileSync(f);
-    for (const s of secrets) {
-      if (s.what === 'a manage_url' && f === registryFile) continue;
-      // The topic may live anywhere private in household/ (yaml, CHECKLIST.md) except the shareable handover.
-      if (s.what === 'the ntfy topic' && !relative(dir, f).startsWith('..') && !/^HANDOVER/i.test(relative(dir, f))) continue;
-      if (buf.includes(s.v)) err(shown(f), `contains ${s.what}; secrets belong only in tokens.json / household.yaml`);
+const decoyLocations = new Map<string, Set<string>>();
+function trackDecoy(id: string, url: string | undefined) {
+  if (!url) return;
+  const paths = decoyLocations.get(url) ?? new Set<string>();
+  paths.add(registryFile);
+  for (const path of placements.get(id) ?? []) paths.add(path);
+  decoyLocations.set(url, paths);
+}
+for (const token of tokens) trackDecoy(token.id, typeof token.alias === 'string' ? token.alias : undefined);
+for (const decoy of workerConfig?.decoys ?? []) {
+  if (typeof decoy?.host === 'string' && typeof decoy.path === 'string') trackDecoy(decoy.id, `https://${decoy.host.toLowerCase()}${decoy.path}`);
+  if (typeof decoy?.fallback_url === 'string') track(decoy.fallback_url, 'a fallback URL', [workerFile]);
+}
+for (const [url, allowed] of decoyLocations) track(url, 'a decoy URL', [...allowed]);
+const topic = household?.alerts?.ntfy_topic;
+if (typeof topic === 'string' && topic.length >= 12) track(topic, 'the ntfy topic', [join(dir, 'household.yaml')]);
+for (const name of ['CLOUDFLARE_API_TOKEN', 'NTFY_TOKEN']) {
+  const value = process.env[name]?.trim();
+  if (value && value.length >= 20) track(value, 'an access token');
+}
+// Cloudflare values are unprefixed; look for the token next to its conventional label.
+const tokenPatterns = [
+  /\btk_[a-z0-9]{20,64}\b/i,
+  /\bCLOUDFLARE_API_TOKEN['"\x60]?\s*[:=]\s*['"\x60]?[-_a-z0-9]{30,120}(?![-_a-z0-9])/i,
+];
+const skipDirs = new Set(['.git', 'node_modules']);
+function* walk(d: string): Generator<string> {
+  for (const entry of readdirSync(d, { withFileTypes: true })) {
+    const path = join(d, entry.name);
+    if (entry.isDirectory()) {
+      if (!skipDirs.has(entry.name) && (path !== join(repoRoot, 'household') || path === dir)) yield* walk(path);
     }
+    else if (entry.isFile()) yield path;
   }
+}
+const seen = new Set<string>();
+const files: Iterable<string>[] = [...new Set([repoRoot, dir])].map(walk);
+if (typeof opt.config === 'string' && existsSync(workerFile)) files.push([workerFile]);
+for (const paths of files) for (const file of paths) {
+  if (seen.has(file)) continue;
+  seen.add(file);
+  const buf = readFileSync(file);
+  const display = relative(dir, file).startsWith('..') ? relative(repoRoot, file) : `household/${relative(dir, file)}`;
+  const matches = new Set<string>();
+  for (const secret of secrets) {
+    if (secret.allowed.has(file)) continue;
+    // Established private setup notes may contain the topic, except handovers.
+    if (secret.label === 'the ntfy topic' && !relative(dir, file).startsWith('..') &&
+        !/^HANDOVER/i.test(relative(dir, file))) continue;
+    if (buf.includes(secret.value)) matches.add(secret.label);
+  }
+  if (tokenPatterns.some(pattern => pattern.test(buf.toString('utf8')))) matches.add('an access token');
+  for (const what of matches) err(display, `contains ${what} outside its expected location`);
 }
 
 // --- Report ---

@@ -14,7 +14,7 @@ First look: `npm run validate`, then `npm run decoys:setup -- --logs`, open the 
 
 ## The page does not load ("server not found" or a certificate error)
 - **Test on mobile data.** A home router or resolver can cache "does not exist" (NXDOMAIN) from before the new DNS record existed, for minutes to hours. Switch your phone's wifi off, or run `dig +short vault.example.com @1.1.1.1`.
-- Certificates take a minute or two after the first deploy. The wizard retries; run `--from selftest` later.
+- Certificates take a minute or two after the first deploy. Deployment retries the hostname check. Run `--from selftest` later to retry the manual alert test.
 - Check the host under Workers & Pages > your Worker > Settings > Domains.
 
 ## Deploy problems
@@ -27,7 +27,7 @@ First look: `npm run validate`, then `npm run decoys:setup -- --logs`, open the 
 ## Config problems
 - `path needs a random segment`: use `node scripts/names.ts` to get one. Guessable paths would fire on scanners.
 - `id ... is not in tokens.json` or `differs from token`: `worker.json` and `tokens.json` must agree on id, device and file (and the token's `alias` is the full URL).
-- `contains a token link / the ntfy topic`: a secret was copied outside `household/`. Remove it.
+- **A secret appears outside its expected location:** remove the copy from the file named by validation. See the [scan coverage](TUTORIAL.md#keep-it-private). A successful redeploy removes the obsolete generated Wrangler config from older versions.
 - A **warning** about `old_redirect_rule` or a DNS `alias` is harmless: delete that line (`worker.json`) or the `alias` (`tokens.json`) of non-web tokens.
 
 ## False alarms
